@@ -82,7 +82,7 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000, ma
 const MOST = Number(process.env.MOST) || 200, PER_ADDRESS = online ? 12 : 60, LONGEST = 6000;
 const IN_ROUND = 24, IN_COPY = 14; // people in one round, lookers-on included; in one copy of a public place
 const STATE = 9000; // letters in all that one player keeps here
-const PARTS = new Set(["c", "area", "hue", "nick", "u", "r", "e", "n", "x", "z", "a", "m", "p", "h", "b", "w"]);
+const PARTS = new Set(["c", "area", "hue", "nick", "u", "r", "e", "n", "x", "z", "a", "m", "p", "h", "b", "w", "bots"]);
 const players = new Map(), places = new Map(); // id -> player; name of a place -> players in it
 const referee = shared ? makeReferee({ folder: process.env.DATA || path.join(root, "du-lieu") }) : null;
 
@@ -157,7 +157,7 @@ function hear(p, m) {
     p.hid = hid;
     tell(p, { t: "you", key, ...referee.status(hid) });
   } else if (referee && p.hid && m?.t === "o") referee.told(p.id, m.id, m.n, m.o);
-  else if (referee && p.hid && m?.t === "tb") tell(p, { t: "tb", season: !!m.season, ...referee.view(p.hid, !!m.season), champions: referee.champions().slice(-6) });
+  else if (referee && p.hid && m?.t === "tb") tell(p, { t: "tb", season: !!m.season, ...referee.view(p.hid, !!m.season, !!m.real), champions: referee.champions().slice(-6) });
 }
 // The player behind a name on the line, if they are in that round and have said who they are.
 const seat = (id, round) => {
@@ -229,7 +229,7 @@ setInterval(() => {
   crowd = { t: "l", n: players.size, l };
   const said = JSON.stringify(crowd);
   if (said !== crowdSaid) { crowdSaid = said; const f = frame(said); if (f) for (const p of players.values()) if (p.socket.writableLength < 150_000) p.socket.write(f); }
-  for (const r of referee?.settle((id) => players.has(id)) ?? []) { const p = players.get(r.line); if (p) tell(p, { t: "paid", ...r, line: undefined, hid: undefined, table: referee.view(r.hid) }); }
+  for (const r of referee?.settle((id) => players.has(id)) ?? []) { const p = players.get(r.line); if (p) tell(p, { t: "paid", ...r, line: undefined, hid: undefined, table: referee.view(r.hid, false, p.state.bots === false) }); }
 }, 1000).unref();
 setInterval(() => { // a phone that went out of reach says nothing: ask, and let go after a while
   for (const p of players.values()) if (Date.now() - p.heard > 25_000) p.socket.destroy(); else p.socket.write(Buffer.from([0x89, 0]));

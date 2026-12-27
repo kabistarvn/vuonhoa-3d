@@ -96,7 +96,7 @@ function fresh() {
   const first = [["tulip", 4], ["daisy", 4], ["rose", 4], ["tulip", 3], ["mum", 4], ["lav", 4], ["sun", 4], [null, 0]];
   return {
     beds: first.map(([kind, stage]) => ({ kind, stage, wet: false, left: 0 })),
-    coins: 40, xp: 0, level: 1, seed: "rose", hue: 0, mute: false,
+    coins: 40, xp: 0, level: 1, seed: "rose", hue: 0, mute: false, bots: true,
     basket: { tulip: 4, daisy: 4, rose: 3, sun: 0, lav: 0, mum: 0 },
     bouquets: [],
     friends: Object.fromEntries(NEIGHBOURS.map((n) => [n.id, { hearts: 0, beds: null, made: 0, stolen: 0, visited: "" }])),
@@ -129,6 +129,7 @@ export function createRules(hot) {
   // Heal those records so the garden can always draw its beds again.
   if (!s.seed) s.seed = base.seed;
   for (const bed of s.beds) if (bed.stage > 0 && !bed.kind) bed.kind = "rose";
+  s.bots = s.bots !== false;
   const listeners = new Set();
   const tell = (type, data) => listeners.forEach((f) => f(type, data));
 

@@ -156,10 +156,26 @@ export function makePanels(game) {
 
   // ---------- the contests ----------
   let part = "games", season = false;
+  const botsOn = () => s.bots !== false;
+  function botLine() {
+    const on = botsOn();
+    return line(icon("friends"), "Người chơi máy", on
+      ? "Đang bật · máy ngồi thay chỗ trống ở Đấu trường và có tên trên Bảng hạng"
+      : "Đang tắt · chỉ hiện người thật; cần ít nhất 2 người thật để vào trận",
+    button(on ? "Tắt bot" : "Bật bot", () => {
+      s.bots = !on;
+      rules.save();
+      rules.changed();
+      game.arena.ask();
+      ui.refresh();
+    }, { pink: !on }));
+  }
   function online() { // who is here now, and what they are playing
     const rounds = game.arena.lobbies(), people = game.arena.people();
     const l = rounds.find((q) => q.ph === "wait") ?? rounds[0];
-    const text = !people ? "Hiện chỉ có bạn mở game. Chỗ trống trong sân do máy chơi, có ghi rõ \"máy\"" : l ? `${l.people} người thật ${l.ph === "wait" ? "đang chờ ở" : "đang thi"} ${contestById[l.g].name}` : `${people} người thật khác đang mở game. Vào sân là họ thấy ngay`;
+    const text = !people
+      ? (botsOn() ? "Hiện chỉ có bạn mở game. Chỗ trống trong sân do máy chơi, có ghi rõ \"máy\"" : "Hiện chỉ có bạn mở game. Chế độ chỉ người thật đang bật — rủ thêm bạn để vào sân.")
+      : l ? `${l.people} người thật ${l.ph === "wait" ? "đang chờ ở" : "đang thi"} ${contestById[l.g].name}` : `${people} người thật khác đang mở game. Vào sân là họ thấy ngay`;
     return h("div", { class: `online ${people ? "" : "alone"}` }, h("span", {}, text), l ? button(l.ph === "wait" ? "Vào cùng" : "Xem trận", () => { ui.close(); game.arena.open(l.g, l.id); }, { pink: true }) : null);
   }
   function arena(to) {
@@ -173,7 +189,7 @@ export function makePanels(game) {
       if (part === "jewels") return [tabs, ...jewels()];
       const rounds = game.arena.lobbies(), any = () => { const l = rounds.find((q) => q.ph === "wait"), id = l?.g ?? CONTESTS[Math.floor(Math.random() * CONTESTS.length)].id; ui.close(); game.arena.open(id, l?.id); };
       return [
-        tabs, online(),
+        tabs, online(), botLine(),
         line(icon("star"), `Tên thi đấu: ${nameOf(s.nick)}`, `${a.played} trận, thắng ${a.wins} · hôm nay thắng ${a.dayWins}`, h("button", { class: "go plain", onclick: () => { s.nick = newName(); rules.changed(); } }, "Đổi tên")),
         h("div", { class: "row" }, button("🎲  Vào đại một sân", any, { pink: true })),
         ...CONTEST_KINDS.flatMap(([kind, name]) => [head(name), h("div", { class: "grid" }, ...CONTESTS.filter((c) => c.kind === kind).map((c) => {
@@ -185,16 +201,19 @@ export function makePanels(game) {
     });
   }
   function tableOf(a, rank) {
-    const rows = rules.table(season), goal = rules.goal(), next = RANKS[a.rank + 1], ends = 7 - ((new Date().getDay() + 6) % 7);
+    const all = rules.table(season), rows = botsOn() ? all : all.filter((r) => r.me || r.real).map((r, i) => ({ ...r, n: i + 1 }));
+    const goal = rules.goal(), next = RANKS[a.rank + 1], ends = 7 - ((new Date().getDay() + 6) % 7);
     const badge = h("div", { class: "league" }, icon("trophy"), h("div", {}, h("b", {}, `Hạng ${rank.name}`), next ? `Vào ${goal.up} người đầu bảng để lên hạng ${next.name}` : "Hạng cao nhất!"));
     badge.style.background = `linear-gradient(${rank.colour}, color-mix(in srgb, ${rank.colour} 70%, #402010))`;
     return [
       badge,
       h("div", { class: "tabs" }, ...[[false, "Tuần này"], [true, `Mùa ${SEASON_WEEKS} tuần`]].map(([v, label]) => h("button", { ...(season === v ? { class: "on" } : {}), onclick: () => { season = v; ui.refresh(); } }, label))),
+      botLine(),
       note(season ? "Đứng đầu mùa: nhận Hồng Vương Miện, không bao giờ bán" : `Còn ${ends} ngày · Nhất: ${WEEK_PAY[0].gems} Sương Ngọc và một Hoa Ngọc. Hạng 2 đến 4: trồng thử Hoa Ngọc ${TRIAL_DAYS} ngày`),
-      h("div", { class: "table" }, ...rows.map((r, i) => h("div", { class: r.me ? "me" : r.real ? "real" : "" }, h("b", {}, ["🥇", "🥈", "🥉"][(r.n ?? i + 1) - 1] ?? String(r.n ?? i + 1)), game.arena.face(r), h("span", {}, r.me ? `Bạn (${r.name})` : r.name, r.me ? null : h("small", {}, r.real ? "người thật" : "máy")), h("i", {}, `${r.pts} đ`)))),
+      rows.length ? h("div", { class: "table" }, ...rows.map((r, i) => h("div", { class: r.me ? "me" : r.real ? "real" : "" }, h("b", {}, ["🥇", "🥈", "🥉"][(r.n ?? i + 1) - 1] ?? String(r.n ?? i + 1)), game.arena.face(r), h("span", {}, r.me ? `Bạn (${r.name})` : r.name, r.me ? null : h("small", {}, r.real ? "người thật" : "máy")), h("i", {}, `${r.pts} đ`)))) : note("Chưa có người thật nào khác trên bảng kỳ này."),
       a.shared && !a.pts && !season ? note("Bạn chưa có điểm tuần này. Thi một trận là có tên trên bảng") : null,
-      note(a.shared ? "Bảng chung của mọi người chơi. Thi với người thật được gấp đôi điểm; thi với máy tối đa 30 điểm mỗi ngày" : "Người thật vào bảng sau khi bạn gặp họ trong game. Thi với người thật được gấp đôi điểm"),
+      note(a.shared ? (botsOn() ? "Bảng chung của mọi người chơi. Thi với người thật được gấp đôi điểm; thi với máy tối đa 30 điểm mỗi ngày" : "Bảng chung của mọi người chơi. Thi với người thật được gấp đôi điểm.") : "Người thật vào bảng sau khi bạn gặp họ trong game. Thi với người thật được gấp đôi điểm"),
+      !botsOn() ? note("Đang chỉ hiện người thật. Bật Người chơi máy để xem cả các hàng xóm do máy chơi.") : null,
     ];
   }
   function jewels() {

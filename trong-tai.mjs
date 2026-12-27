@@ -63,8 +63,23 @@ export function makeReferee({ folder, now = Date.now }) {
     return rows;
   }
   // What one player is shown: the top of the table, and the rows around their own.
-  function view(hid, season = false) {
-    const rows = table(season), at = rows.findIndex((r) => r.hid === hid), near = (i) => i < 20 || (at >= 0 && Math.abs(i - at) < 4);
+  function view(hid, season = false, realOnly = false) {
+    const rows = table(season);
+    if (realOnly) {
+      const reals = rows.filter((r) => r.local === undefined), at = reals.findIndex((r) => r.hid === hid);
+      let chosen;
+      if (reals.length <= 40) chosen = reals.map((r, i) => [r, i]);
+      else {
+        const keep = new Set([...Array(24).keys()]);
+        if (at >= 0) for (let i = Math.max(0, at - 2); i < Math.min(reals.length, at + 3); i++) keep.add(i);
+        chosen = [...keep].sort((a, b) => a - b).slice(0, 40).map((i) => [reals[i], i]);
+      }
+      return {
+        rows: chosen.map(([r, i]) => ({ n: i + 1, pts: r.pts, hue: r.hue, nick: r.nick, ...(r.hid === hid ? { me: 1 } : {}) })),
+        of: reals.length, place: at + 1, up: upTo(reals.length),
+      };
+    }
+    const at = rows.findIndex((r) => r.hid === hid), near = (i) => i < 20 || (at >= 0 && Math.abs(i - at) < 4);
     const list = rows.map((r, i) => ({ r, i })).filter(({ i }) => near(i)).map(({ r, i }) => ({ n: i + 1, pts: r.pts, hue: r.hue, ...(r.local !== undefined ? { l: r.local } : { nick: r.nick }), ...(r.hid === hid ? { me: 1 } : {}) }));
     return { rows: list, of: rows.length, place: at + 1, up: upTo(rows.length) };
   }

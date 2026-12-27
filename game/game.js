@@ -899,7 +899,11 @@ function start(saved, models) {
   });
   // Where a server keeps the points of everybody, it says how things stand, and the page shows it.
   let settled = false; // the first moments are over, a card may be shown
-  const askTable = () => { if (line_?.shared) { line_.say({ t: "me", key: s.pass ?? null }); for (const season of [false, true]) line_.say({ t: "tb", season }); } };
+  const askTable = () => {
+    if (!line_?.shared) return;
+    line_.say({ t: "me", key: s.pass ?? null });
+    for (const season of [false, true]) line_.say({ t: "tb", season, real: s.bots === false });
+  };
   function heard(m) {
     rules.server(m);
     if (m.t === "hi") return askTable();
@@ -924,7 +928,7 @@ function start(saved, models) {
     if (!line_ || (sendWait -= dt) > 0) return;
     sendWait = 0.15;
     const round = (v) => Math.round(v * 100) / 100;
-    const a = s.arena, state = { nick: s.nick, u: s.key, r: [a.pts, a.season + a.pts, a.week, a.rank], area: where, x: round(me.position.x), z: round(me.position.z), a: round(me.root.rotation.y), hue: s.hue, e: gesture, n: gestureCount };
+    const a = s.arena, state = { nick: s.nick, u: s.key, r: [a.pts, a.season + a.pts, a.week, a.rank], area: where, x: round(me.position.x), z: round(me.position.z), a: round(me.root.rotation.y), hue: s.hue, e: gesture, n: gestureCount, bots: s.bots !== false };
     const text = JSON.stringify(state);
     if (text !== sent) line_.set(state);
     sent = text;

@@ -212,7 +212,7 @@ export function makeArena({ env, folk, rules, sound, snapper, album, picture, cu
     const n = net();
     if (!n) return;
     const live = game && M.ph === "go", patch = {
-      c: Date.now(), area: "arena", hue: s.hue, nick: s.nick, u: s.key, r: [s.arena.pts, s.arena.season + s.arena.pts, s.arena.week, s.arena.rank], e: says, n: saysCount,
+      c: Date.now(), area: "arena", hue: s.hue, nick: s.nick, u: s.key, r: [s.arena.pts, s.arena.season + s.arena.pts, s.arena.week, s.arena.rank], e: says, n: saysCount, bots: s.bots !== false,
       m: { id: M.id, t: M.joined, n: M.n, r: M.ready, v: M.vote, a: M.again, w: me ? 0 : 1 },
       p: me ? pack(me) : null, h: M.host ? H : null, b: null, w: null,
     };
@@ -254,19 +254,21 @@ export function makeArena({ env, folk, rules, sound, snapper, album, picture, cu
     if (mates().map((q) => ({ id: q.id, t: num(q.s.m?.t, 0, 1e14) })).some((q) => elder(q, mine) < 0)) return;
     const gap = Date.now() - hostNow();
     M.host = true;
-    if (H) { H = { ...H, at: H.at + gap }; if (H.ph === "wait") H.at = Date.now() + 6000; }
+    if (H) { H = { ...H, at: H.at + gap }; if (H.ph === "wait") H.at = s.bots === false ? 0 : Date.now() + 6000; }
     else H = fresh(M.g ?? "lily");
     M.hostId = null;
   }
   const fresh = (g, n = 1, opts = null) => {
-    const company = (net()?.count ?? 1) > 1, at = opts ? (mates().length ? Date.now() + 18000 : 0) : Date.now() + (company ? 20000 : 9000);
+    const bots = s.bots !== false, company = (net()?.count ?? 1) > 1;
+    const at = bots ? (opts ? (mates().length ? Date.now() + 18000 : 0) : Date.now() + (company ? 20000 : 9000)) : 0;
     return { id: M.id, g, n, seed: 1 + Math.floor(Math.random() * 2 ** 30), ph: "wait", at, who: [], opts, z: null, win: -1 };
   };
   function keep() { // the host's part, every frame
-    const all = mates();
+    const bots = s.bots !== false, all = mates();
     if (H.ph === "wait") {
       const ready = [M.ready === H.n, ...all.map((q) => whole(q.s.m?.r, 0, 1e6) === H.n)];
-      if (ready.every(Boolean) || (H.at && Date.now() >= H.at)) {
+      const enough = bots || all.length >= 1; // with bots off, at least one other real person is needed
+      if (enough && (ready.every(Boolean) || (H.at && Date.now() >= H.at))) {
         let g = H.g;
         if (H.opts) {
           const votes = [M.ready === H.n ? M.vote : -1, ...all.map((q) => (whole(q.s.m?.r, 0, 1e6) === H.n ? whole(q.s.m?.v, -1, 2, -1) : -1))], count = H.opts.map((_, i) => votes.filter((x) => x === i).length), top = Math.max(...count);
@@ -274,7 +276,7 @@ export function makeArena({ env, folk, rules, sound, snapper, album, picture, cu
           g = best[Math.floor(Math.random() * best.length)];
         }
         const people = [{ id: net()?.id ?? "me", t: M.joined }, ...all.map((q) => ({ id: q.id, t: num(q.s.m?.t, 0, 1e14) }))].sort(elder).slice(0, SEATS).map((q) => q.id);
-        const locals = LOCALS.map((_, i) => `~${i}`).sort(() => Math.random() - 0.5).slice(0, SEATS - people.length);
+        const locals = bots ? LOCALS.map((_, i) => `~${i}`).sort(() => Math.random() - 0.5).slice(0, SEATS - people.length) : [];
         H = { ...H, g, ph: "go", at: Date.now() + LEAD, who: [...people, ...locals], opts: null, z: null, seed: 1 + Math.floor(Math.random() * 2 ** 30) };
       }
     } else if (H.z && M.podiumAt) {
@@ -506,19 +508,19 @@ export function makeArena({ env, folk, rules, sound, snapper, album, picture, cu
     ];
   }
   function waitCard() {
-    const list = cast.slice(0, 8), rest = Math.max(0, SEATS - list.length), info = contestById[H.g], ready = M.ready === H.n, real = list.length;
+    const bots = s.bots !== false, list = cast.slice(0, 8), rest = bots ? Math.max(0, SEATS - list.length) : 0, info = contestById[H.g], ready = M.ready === H.n, real = list.length, enough = bots || real > 1;
     const left = H.at ? Math.max(0, Math.ceil((H.at - hostNow()) / 1000)) : null;
-    const key = JSON.stringify([H.n, H.g, H.opts, ready, M.vote, list.map((p) => p.key), left, mates().map((q) => [q.s.m?.r, q.s.m?.v])]);
+    const key = JSON.stringify([H.n, H.g, H.opts, ready, M.vote, list.map((p) => p.key), left, bots, mates().map((q) => [q.s.m?.r, q.s.m?.v])]);
     if (key === M.shown) return;
     M.shown = key;
     const votes = (i) => [M.ready === H.n && M.vote === i ? me : null, ...mates().filter((q) => whole(q.s.m?.r, 0, 1e6) === H.n && whole(q.s.m?.v, -1, 2, -1) === i).map((q) => cast.find((p) => p.key === q.id))].filter(Boolean);
     const vote = (i) => { M.ready = H.n; M.vote = i; sendWait = 0; sound.play("tick"); };
     card([
-      h("div", { class: "seats" }, ...list.map((p) => { const el = h("div", { class: "real" }, face(p), h("small", {}, tag(p))); el.firstChild.style.boxShadow = `0 0 0 3px ${p.colour}`; return el; }), ...Array.from({ length: rest }, () => h("div", {}, h("i", {}, "+"), h("small", {}, "máy")))),
+      h("div", { class: "seats" }, ...list.map((p) => { const el = h("div", { class: "real" }, face(p), h("small", {}, tag(p))); el.firstChild.style.boxShadow = `0 0 0 3px ${p.colour}`; return el; }), ...(bots ? Array.from({ length: rest }, () => h("div", {}, h("i", {}, "+"), h("small", {}, "máy"))) : [])),
       ...(H.opts ? [h("p", { class: "small" }, "Trận sau chơi gì? Chạm để chọn"), h("div", { class: "grid" }, ...H.opts.map((g, i) => h("button", { class: `tile ${ready && M.vote === i ? "on" : ""}`, onclick: () => vote(i) }, icon(contestById[g].icon), contestById[g].name, h("div", { class: "votes" }, ...votes(i).map(face)))))]
         : [h("div", { class: "waithead" }, icon(info.icon), h("div", {}, h("b", {}, info.name), h("small", {}, info.tip)))]),
-      h("p", { class: "small" }, `${real > 1 ? `${real} người thật` : "Ai đang mở game cũng vào chung được"} · ${left === null ? "bắt đầu khi bạn chọn" : `bắt đầu sau ${left}s`}`),
-      h("div", { class: "row" }, go("Thoát", quit, "plain"), H.opts ? null : ready ? h("span", { class: "waitword" }, real > 1 ? "Chờ mọi người…" : "Vào sân!") : go("Bắt đầu", () => { M.ready = H.n; sendWait = 0; }, "pink")),
+      h("p", { class: "small" }, bots ? `${real > 1 ? `${real} người thật` : "Ai đang mở game cũng vào chung được"} · ${left === null ? "bắt đầu khi bạn chọn" : `bắt đầu sau ${left}s`}` : `${real} người thật${real > 1 ? "" : " · cần thêm 1 người"} · chỉ người thật`),
+      h("div", { class: "row" }, go("Thoát", quit, "plain"), H.opts ? null : !enough ? h("span", { class: "waitword" }, "Chờ thêm người thật") : ready ? h("span", { class: "waitword" }, real > 1 ? "Chờ mọi người…" : "Vào sân!") : go("Bắt đầu", () => { M.ready = H.n; sendWait = 0; }, "pink")),
     ]);
   }
 
@@ -706,7 +708,7 @@ export function makeArena({ env, folk, rules, sound, snapper, album, picture, cu
       say("contest", true);
       says = null;
       camera.fov = 34;
-      if (into) { H = readHost(findHost()) ?? readHost({ s: net()?.rounds?.find((r) => r.id === into) ?? {} }) ?? { ...fresh(id), at: Date.now() + 9000 }; }
+      if (into) { H = readHost(findHost()) ?? readHost({ s: net()?.rounds?.find((r) => r.id === into) ?? {} }) ?? { ...fresh(id), at: s.bots === false ? 0 : Date.now() + 9000 }; }
       M.n = H.n;
       H.ph === "go" ? watch() : toWait();
       follow(1);
@@ -843,8 +845,8 @@ export function makeArena({ env, folk, rules, sound, snapper, album, picture, cu
       $("artime").classList.toggle("last", A.running && A.left < 10);
       chips(dt);
     }
-    const people = cast.filter((p) => p.real).length, near = net()?.count ?? 1;
-    word("arreal", M.ph === "go" ? me ? `${people} người thật · ${cast.length - people} máy` : `Đang xem · ${people} người thật` : `${near} người đang mở game`);
+    const people = cast.filter((p) => p.real).length, near = net()?.count ?? 1, bots = s.bots !== false;
+    word("arreal", M.ph === "go" ? me ? (bots ? `${people} người thật · ${cast.length - people} máy` : `${people} người thật`) : `Đang xem · ${people} người thật` : `${near} người đang mở game`);
     $("arreal").classList.toggle("many", people > 1);
     tags();
     showStick();
