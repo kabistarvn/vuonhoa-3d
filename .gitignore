@@ -1,0 +1,3 @@
+# Runtime leaderboard and its rolling backups (stored on the server).
+du-lieu/
+*.log

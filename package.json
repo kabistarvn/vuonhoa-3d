@@ -1,0 +1,13 @@
+{
+  "name": "vuonhoa-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vườn Hoa 3D - vườn hoa nhiều người chơi",
+  "type": "module",
+  "scripts": {
+    "start": "node may-chu.mjs --online"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
