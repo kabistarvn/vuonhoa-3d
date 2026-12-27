@@ -125,6 +125,10 @@ export function createRules(hot) {
   s.friends = { ...base.friends, ...s.friends };
   s.arena = { ...base.arena, ...s.arena };
   s.daily = s.daily.filter((id) => DAILY.some((q) => q.id === id));
+  // Old saves may have been written while the chosen seed or a growing flower was missing.
+  // Heal those records so the garden can always draw its beds again.
+  if (!s.seed) s.seed = base.seed;
+  for (const bed of s.beds) if (bed.stage > 0 && !bed.kind) bed.kind = "rose";
   const listeners = new Set();
   const tell = (type, data) => listeners.forEach((f) => f(type, data));
 
@@ -251,6 +255,7 @@ export function createRules(hot) {
   const canSow = (kind) => (kind === "strange" ? s.strange > 0 : tierOf(kind) > 3 ? hasJewel(kind) : crossById[kind] ? (s.seeds[kind] ?? 0) > 0 : isOpen(kind));
   const plain = () => (canSow(s.plain) ? s.plain : "rose");
   function choose(kind) {
+    if (!kind) return;
     s.seed = kind;
     if (!tierOf(kind) && kind !== "strange") s.plain = kind;
     tell("change");
